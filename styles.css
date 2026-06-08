@@ -15,6 +15,12 @@
 }
 
 * { box-sizing: border-box; }
+
+/* Corrige elementos com atributo hidden que também têm display definido por classe. */
+[hidden] {
+  display: none !important;
+}
+
 html { scroll-behavior: smooth; }
 body {
   margin: 0;

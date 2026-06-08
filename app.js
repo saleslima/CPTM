@@ -10,6 +10,8 @@
     lastPosition: null,
     monitoring: false,
     alarmActive: false,
+    alarmDismissed: false,
+    currentAlarmTriggeredByGps: false,
     alarmTimer: null,
     vibrateTimer: null,
     audioContext: null,
@@ -197,8 +199,9 @@
   }
 
   function selectStation(stationId) {
+    stopAlarm(false);
+    state.alarmDismissed = false;
     state.selectedStation = stationById(stationId);
-    stopAlarm();
     saveState();
     renderSelected();
     window.scrollTo({ top: 120, behavior: 'smooth' });
@@ -206,7 +209,8 @@
 
   function clearSelected() {
     stopMonitoring();
-    stopAlarm();
+    stopAlarm(false);
+    state.alarmDismissed = false;
     state.selectedStation = null;
     state.lastPosition = null;
     el.distanceValue.textContent = '—';
@@ -249,7 +253,8 @@
       return;
     }
 
-    stopAlarm();
+    stopAlarm(false);
+    state.alarmDismissed = false;
     ensureAudioUnlocked();
     await requestWakeLock();
 
@@ -306,7 +311,15 @@
     }
 
     const accuracyAllowance = Math.min(Math.max(coords.accuracy || 0, 0), 80);
-    if (distance <= state.settings.radius + accuracyAllowance) {
+    const triggerDistance = state.settings.radius + accuracyAllowance;
+
+    // Depois que o usuário toca em “Parar alarme” na chegada, não dispare novamente
+    // enquanto ele permanecer dentro da área da estação. Libera de novo só se afastar.
+    if (state.alarmDismissed && distance > triggerDistance + 150) {
+      state.alarmDismissed = false;
+    }
+
+    if (!state.alarmDismissed && distance <= triggerDistance) {
       triggerAlarm(distance);
     }
   }
@@ -360,6 +373,7 @@
   function triggerAlarm(distance = null) {
     if (state.alarmActive) return;
     state.alarmActive = true;
+    state.currentAlarmTriggeredByGps = Number.isFinite(distance);
     el.stopAlarmBtn.disabled = false;
     el.alarmOverlay.hidden = false;
     const stationName = state.selectedStation?.name || 'sua estação';
@@ -371,15 +385,24 @@
     state.vibrateTimer = window.setInterval(vibratePattern, 2200);
   }
 
-  function stopAlarm() {
+  function stopAlarm(markDismissed = true) {
+    const wasArrivalAlarm = state.currentAlarmTriggeredByGps;
     if (state.alarmTimer) window.clearInterval(state.alarmTimer);
     if (state.vibrateTimer) window.clearInterval(state.vibrateTimer);
     state.alarmTimer = null;
     state.vibrateTimer = null;
     state.alarmActive = false;
+    state.currentAlarmTriggeredByGps = false;
     el.alarmOverlay.hidden = true;
     el.stopAlarmBtn.disabled = true;
     if ('vibrate' in navigator) navigator.vibrate(0);
+
+    if (markDismissed && wasArrivalAlarm && state.monitoring && state.selectedStation) {
+      state.alarmDismissed = true;
+      setStatus('idle', 'Alarme confirmado', 'O alarme foi parado e não tocará novamente enquanto você estiver nesta estação.');
+      return;
+    }
+
     if (state.monitoring && state.selectedStation) {
       setStatus('active', 'Monitorando localização', `Destino: ${state.selectedStation.name}.`);
     } else if (state.selectedStation) {

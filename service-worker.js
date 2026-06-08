@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alerta-estacao-sp-v1';
+const CACHE_NAME = 'alerta-estacao-sp-v2';
 const ASSETS = [
   './',
   './index.html',
